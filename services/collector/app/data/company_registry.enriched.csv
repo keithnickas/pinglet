@@ -1,0 +1,5 @@
+id,name,homepage,careers_url,ats_type,ats_slug,country,region,city,remote_policy,industry,stage,priority_weight,notes
+co-3322350da278,Stripe,,,greenhouse,stripe,,,,unknown,,,1.3,
+co-e24ce5afe159,Notion,,,ashby,notion,,,,unknown,,,1.2,
+co-152b3f2ff2bb,Abbott,,https://www.jobs.abbott/us/en/search-results,phenom_ssr,,,,,remote,,,1.5,
+co-b08855cc880f,City of Los Angeles,,https://personnel.lacity.gov/jobs,custom,,,,,unknown,,,1.6,
