@@ -1,7 +1,11 @@
 from __future__ import annotations
 from contextlib import asynccontextmanager
+from typing import Optional
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 import asyncio
+
+from fastapi.params import Query
+from .api.export_job import export_job as export_jobs_impl
 
 PROMPT_VERSION = "2"
 OPENAI_MODEL = "gpt-4o-mini"
@@ -16,17 +20,17 @@ import time as time_module
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .registry.company_registry_tool import enrich_registry
-from .sources import load_sources
 from .jobs.collect_jobs import run_collection_cycle
+from .models import JobPatch
 
 from .config import DEFAULT_PROFILE
 from .db import (
     init_db,
-    get_unscored_urls,
     load_jobs,
     save_score,
     list_jobs,
     set_status,
+    patch_job_flags,
 )
 from .scoring import score_locally
 from .scoring_openai import score_with_openai
@@ -62,7 +66,7 @@ app = FastAPI(title="Pinglet Collector", version="0.1.0", lifespan=lifespan)
 # Allow your Next app to call this API locally
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["http://localhost:3001"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -81,9 +85,43 @@ async def collect_now():
 
 
 @app.get("/jobs")
-def jobs(minScore: float | None = None, status: str | None = None, limit: int = 50):
-    return list_jobs(min_score=minScore, status=status, limit=limit)
+def jobs(
+    minScore: Optional[float] = None,
+    status: Optional[str] = None,
+    recommended: Optional[bool] = Query(default=None),
+    saved: Optional[bool] = Query(default=None),
+    applied: Optional[bool] = Query(default=None),
+    limit: int = 50,
+):
+    return list_jobs(
+        min_score=minScore,
+        status=status,
+        recommended=recommended,
+        saved=saved,
+        applied=applied,
+        limit=limit,
+    )
 
+@app.get("/jobs/export")
+def export_jobs(
+    ids: list[int] | None = Query(default=None, description="Job IDs to export"),
+    minScore: float | None = None,
+    status: str | None = None,
+    recommended: bool | None = Query(default=None),
+    saved: bool | None = Query(default=None),
+    applied: bool | None = Query(default=None),
+    limit: int = 5000,
+):
+
+    return export_jobs_impl(
+        ids=ids,
+        minScore=minScore,
+        status=status,
+        recommended=recommended,
+        saved=saved,
+        applied=applied,
+        limit=limit,
+    )
 
 @app.patch("/jobs/status")
 def update_status(url: str, status: str):
@@ -91,11 +129,17 @@ def update_status(url: str, status: str):
     set_status(url, status)
     return {"ok": True, "url": url, "status": status}
 
+@app.patch("/jobs/{id}")
+def update_job(id: int, patch: JobPatch):
+    print(f"Received patch for job {id}: has_applied={patch.has_applied}, is_saved={patch.is_saved}")
+    state = patch_job_flags(id, patch.has_applied, patch.is_saved)
+    return {"ok": True, **state}
+
 
 @app.post("/scores/rescore")
 async def rescore(limit: int = 50):
     now = int(time_module.time())
-    urls = get_unscored_urls(limit=0)  # ignore; we want recent jobs instead
+    #urls = get_unscored_urls(limit=0)  # ignore; we want recent jobs instead
     # simplest: just rescore newest N jobs (including already scored)
     from .db import _con
 

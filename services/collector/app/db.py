@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Iterable
 from .models import Job, ScoredJob, JobRow
 
-DB_PATH = Path(__file__).resolve().parent.parent / "jobs.db"
+DB_PATH = Path(__file__).resolve().parent.parent / "pinglet.db"
 
 
 def _con() -> sqlite3.Connection:
@@ -19,7 +19,9 @@ def init_db() -> None:
     con.execute(
         """
         CREATE TABLE IF NOT EXISTS jobs (
-            url TEXT PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            url TEXT NOT NULL UNIQUE,
             source TEXT NOT NULL,
             company TEXT NOT NULL,
             title TEXT NOT NULL,
@@ -27,10 +29,21 @@ def init_db() -> None:
             posted_at TEXT,
             description TEXT NOT NULL,
             created_at INTEGER NOT NULL,
-            status TEXT NOT NULL DEFAULT 'new'
+            status TEXT NOT NULL DEFAULT 'new',
+
+            is_saved INTEGER NOT NULL DEFAULT 0,
+            has_applied INTEGER NOT NULL DEFAULT 0,
+
+            salary_min REAL,
+            salary_max REAL,
+            salary_currency TEXT,
+            salary_period TEXT,
+            salary_source TEXT,
+            salary_raw TEXT
         )
     """
     )
+
     con.execute(
         """
         CREATE TABLE IF NOT EXISTS scores (
@@ -104,7 +117,7 @@ def load_jobs(urls: list[str]) -> list[Job]:
     rows = con.execute(
         f"""
         SELECT   url, source, company, title, location, posted_at, description, created_at, status,
-        salary_min, salary_max, salary_currency, salary_period, salary_raw
+        salary_min, salary_max, salary_currency, salary_period, salary_source, salary_raw
         FROM jobs
         WHERE url IN ({q})
     """,
@@ -153,15 +166,23 @@ def save_score(
 
 
 def list_jobs(
-    min_score: float | None = None, status: str | None = None, limit: int = 50
+    ids: list[int] | None = None,
+    min_score: float | None = None,
+    status: str | None = None,
+    recommended: bool | None = None,
+    saved: bool | None = None,
+    applied: bool | None = None,
+    limit: int = 50,
 ) -> list[JobRow]:
-    """
-    Return jobs joined with scores (if any).
-    """
     con = _con()
 
-    where = []
-    params = []
+    where: list[str] = []
+    params: list[object] = []
+
+    if ids:
+        q = ",".join(["?"] * len(ids))
+        where.append(f"j.id IN ({q})")
+        params.extend(ids)
 
     if status:
         where.append("j.status = ?")
@@ -171,20 +192,39 @@ def list_jobs(
         where.append("(s.score IS NOT NULL AND s.score >= ?)")
         params.append(min_score)
 
+    # AI recommendation
+    if recommended is not None:
+        where.append("COALESCE(s.apply, 0) = ?")
+        params.append(1 if recommended else 0)
+
+    # User saved
+    if saved is not None:
+        where.append("j.is_saved = ?")
+        params.append(1 if saved else 0)
+
+    # User applied
+    if applied is not None:
+        where.append("j.has_applied = ?")
+        params.append(1 if applied else 0)
+
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
 
     rows = con.execute(
         f"""
         SELECT
+            j.id,
+            j.status, j.is_saved, j.has_applied,
             j.source, j.company, j.title, j.url, j.location, j.posted_at,
-            s.score, s.apply, s.salary_note, s.rationale,
+            j.description,
+            j.salary_min, j.salary_max, j.salary_currency, j.salary_period,
+            s.score, s.apply AS recommended_apply, s.salary_note, s.rationale,
             s.scoring_mode, s.model, s.prompt_version
         FROM jobs j
         LEFT JOIN scores s ON s.url = j.url
         {where_sql}
         ORDER BY COALESCE(s.scored_at, j.created_at) DESC
         LIMIT ?
-    """,
+        """,
         (*params, limit),
     ).fetchall()
 
@@ -213,3 +253,85 @@ def update_job_salary(
     )
     con.commit()
     con.close()
+
+
+def update_job_description(url: str, description: str) -> int:
+    con = _con()
+    cur = con.execute(
+        """
+        UPDATE jobs
+        SET description = ?
+        WHERE url = ?
+        """,
+        (description, url),
+    )
+    con.commit()
+    n = cur.rowcount
+    con.close()
+    return n
+
+
+def get_urls_missing_description(limit: int = 200) -> list[str]:
+    con = _con()
+    rows = con.execute(
+        """
+        SELECT url
+        FROM jobs
+        WHERE description IS NULL
+           OR length(trim(description)) < 200
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    con.close()
+    return [r["url"] for r in rows]
+
+
+def _derive_status(has_applied: bool, is_saved: bool) -> str:
+    if has_applied:
+        return "applied"
+    if is_saved:
+        return "saved"
+    return "new"
+
+
+def get_job_flags(job_id: int) -> tuple[bool, bool]:
+    con = _con()
+    row = con.execute(
+        "SELECT has_applied, is_saved FROM jobs WHERE id=?",
+        (job_id,),
+    ).fetchone()
+    con.close()
+    if row is None:
+        raise KeyError(f"job id not found: {job_id}")
+    return (bool(row["has_applied"]), bool(row["is_saved"]))
+
+
+def patch_job_flags(
+    job_id: int, has_applied: bool | None, is_saved: bool | None
+) -> dict:
+    curr_has_applied, curr_is_saved = get_job_flags(job_id)
+
+    next_has_applied = curr_has_applied if has_applied is None else has_applied
+    next_is_saved = curr_is_saved if is_saved is None else is_saved
+    next_status = _derive_status(next_has_applied, next_is_saved)
+
+    con = _con()
+    con.execute(
+        """
+        UPDATE jobs
+        SET has_applied=?, is_saved=?, status=?
+        WHERE id=?
+        """,
+        (1 if next_has_applied else 0, 1 if next_is_saved else 0, next_status, job_id),
+    )
+    con.commit()
+    con.close()
+
+    return {
+        "id": job_id,
+        "has_applied": next_has_applied,
+        "is_saved": next_is_saved,
+        "status": next_status,
+    }

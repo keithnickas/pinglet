@@ -19,7 +19,7 @@ import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]  # services/collector
-MIGRATIONS_DIR = ROOT / "migrations"
+MIGRATIONS_DIR = ROOT / "app/migrations"
 DB_PATH = ROOT / "pinglet.db"  # adjust if your db lives elsewhere
 
 

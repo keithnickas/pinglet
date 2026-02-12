@@ -3,9 +3,15 @@ import random
 import time as time_module
 from typing import List
 
-from app.db import insert_jobs
+from app.db import (
+    get_urls_missing_description,
+    insert_jobs,
+    load_jobs,
+    update_job_description,
+)
 from app.registry.loader import load_registry, Company
 from app.registry.dispatcher import collect_for_company, is_crawlable
+from app.collectors.details import fetch_description_from_url
 
 
 def select_companies(companies: List[Company], limit: int) -> List[Company]:
@@ -44,6 +50,16 @@ async def run_collection_cycle(
             if jobs:
                 # Use one timestamp for the whole run (stable + debuggable)
                 await asyncio.to_thread(insert_jobs, jobs, stats["created_at_unix"])
+
+                missing = get_urls_missing_description(limit=100)
+                for url in missing:
+                    try:
+                        desc = fetch_description_from_url(url)
+                        if desc and len(desc) >= 200:
+                            update_job_description(url, desc)
+                    except Exception as e:
+                        print(f"[details] failed {url}: {e}")
+
                 async with lock:
                     stats["jobs_inserted"] += len(jobs)
 
