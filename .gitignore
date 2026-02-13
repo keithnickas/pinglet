@@ -4,4 +4,4 @@ services/collector/**/__pycache__
 services/collector/.venv
 .next
 dist
-#.env
+.env
