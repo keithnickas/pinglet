@@ -1,6 +1,4 @@
 import { AppSidebar } from "@/components/app-sidebar"
-import { ChartBarInteractive } from "@/components/chartbar-interactive"
-import Jobs from "@/components/jobs"
 import { SiteHeader } from "@/components/site-header"
 import {
   SidebarInset,

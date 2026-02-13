@@ -37,7 +37,7 @@ type JobFlags = {
 export default function Jobs({ jobs, baseUrl }: { jobs: JobData, baseUrl: string }) {
   const [jobsState, setJobsState] = useState<JobData>(jobs);
 
-  const jobElements = jobsState.sort((a: any, b: any) => (b.score ?? 0) - (a.score ?? 0)).map((job: Job) => {
+  const jobElements = jobsState.sort((a: Job, b: Job) => (b.score ?? 0) - (a.score ?? 0)).map((job: Job) => {
       const { id, company, description, title, location, source, rationale, salary_note, url, score: jobScore, status, is_saved, has_applied } = job;
       const applied_url = `${baseUrl}/jobs/${id}`;
       const score = ((jobScore ?? 0) * 100).toFixed(2);
