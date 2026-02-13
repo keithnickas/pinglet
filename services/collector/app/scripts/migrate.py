@@ -2,11 +2,11 @@
 Pinglet migration runner (SQLite).
 
 Usage:
-  python services/collector/scripts/migrate.py
+  python services/collector/app/scripts/migrate.py
 
 How it works:
 - Tracks applied migrations in a simple table.
-- Runs *.sql files in services/collector/migrations in name order.
+- Runs *.sql files in services/collector/app/migrations in name order.
 
 Docs:
 - Add a new file: 003_something.sql

@@ -53,6 +53,9 @@ def init_db() -> None:
             rationale TEXT NOT NULL,
             salary_note TEXT NOT NULL,
             scored_at INTEGER NOT NULL,
+            scoring_mode TEXT,
+            model TEXT,
+            prompt_version TEXT
             FOREIGN KEY (url) REFERENCES jobs(url)
         )
     """
