@@ -5,7 +5,9 @@ from typing import Any, Dict, List, Optional
 
 import requests
 
-from ..models import Job
+from ..domain.models_core import RawJob
+
+from ..models import JobSummary # Use JobSummary for normalized output
 from .abbott_detail import fetch_abbott_job_details
 from urllib.parse import urlparse, urlunparse, urlencode, parse_qsl
 
@@ -52,14 +54,15 @@ def _with_query(url: str, **params) -> str:
 
 def fetch(
     company_name: str, careers_url: str, keywords: str, limit: int = 200
-) -> List[Job]:
+) -> List[RawJob]:
     """
     Abbott (Phenom) search-results page embeds eagerLoadRefineSearch with jobs[].
-    We extract it and map into Job objects.
+    We extract it and map into RawJob objects.
 
     NOTE: This does not rely on Workday CXS endpoints.
     """
     search_url = _with_query(careers_url, keywords=keywords)
+    print(f"[abbott_search] fetching {careers_url} for {company_name}")
     r = requests.get(
         search_url,
         timeout=30,
@@ -93,7 +96,7 @@ def fetch(
     eager = json.loads(blob)
     jobs = ((eager.get("data") or {}).get("jobs")) or []
 
-    out: List[Job] = []
+    out: List[RawJob] = []
 
     for j in jobs[:limit]:
         title = j.get("title") or ""
@@ -106,7 +109,8 @@ def fetch(
 
         # Public job page (consistent with your /us/en/job/<id>/ examples)
         job_seq = str(j.get("jobSeqNo") or "")
-        public_url = f"{careers_url}/us/en/job/{job_id}/"
+        baseUrl = "https://www.jobs.abbott"
+        public_url = f"{baseUrl}/us/en/job/{job_id}"
         if job_seq:
             public_url += f"?seq={job_seq}"  # helps avoid accidental URL collisions
 
@@ -132,7 +136,8 @@ def fetch(
             desc_parts.append(teaser)
 
         out.append(
-            Job(
+            RawJob(
+                source_job_id=job_id,
                 source="abbott",
                 company=company_name,
                 title=title,
@@ -140,6 +145,8 @@ def fetch(
                 location=location,
                 posted_at=posted_at,
                 description="\n\n".join(desc_parts).strip(),
+                badge=j.get("badge") or None,
+                payload=j,
             )
         )
 

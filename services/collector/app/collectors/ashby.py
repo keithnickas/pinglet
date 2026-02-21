@@ -2,10 +2,10 @@
 from __future__ import annotations
 import requests
 from typing import List
-from app.models import Job
+from ..domain.models_core import RawJob
 
 
-def fetch(board_token: str, company_name: str) -> List[Job]:
+def fetch(board_token: str, company_name: str) -> List[RawJob]:
     """
     Ashby public job postings API (published postings).
     Uses the company job board slug from https://jobs.ashbyhq.com/<slug>
@@ -16,17 +16,18 @@ def fetch(board_token: str, company_name: str) -> List[Job]:
     r.raise_for_status()
     data = r.json()
 
-    out: List[Job] = []
+    out: List[RawJob] = []
     for j in data.get("jobPostings", []) or data.get("jobs", []) or []:
         out.append(
-            Job(
+            RawJob(
                 source="ashby",
                 company=company_name,
-                title=j.get("title") or "",
+                source_job_id=str(j.get("id") or j.get("jobId") or j.get("postingId") or ""),
                 url=j.get("jobUrl") or j.get("applyUrl") or "",
-                location=(j.get("locationName") or j.get("location") or "Unknown"),
+                location_text=(j.get("locationName") or j.get("location") or "Unknown"),
                 posted_at=j.get("publishedAt") or j.get("updatedAt"),
-                description=j.get("descriptionHtml") or j.get("description") or "",
+                payload=j,
+                badge=j.get("badge") or None,
             )
         )
     return out

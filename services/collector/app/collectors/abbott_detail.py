@@ -69,7 +69,15 @@ def fetch_abbott_job_details(url: str) -> tuple[str, str, str, Optional[str]]:
                     or "Unknown"
                 )
 
-        salary = _extract_salary_from_text(html)
+        # Prefer JSON-LD baseSalary when available
+        try:
+            s = _try_parse_jsonld_salary(html)
+            if s:
+                salary = s.raw if s.raw else f"{s.min} - {s.max} {s.currency or ''}".strip()
+            else:
+                salary = _extract_salary_from_text(html)
+        except Exception:
+            salary = _extract_salary_from_text(html)
         return title, loc, _strip_html(desc), salary
 
     # 2) Fallback: best-effort HTML text extraction
@@ -87,8 +95,21 @@ def _strip_html(s: str) -> str:
 def _extract_salary_from_text(html: str) -> Optional[str]:
     # Abbott pages often show pay ranges like "$114,000 - $228,000"
     m = re.search(r"\$\s?\d[\d,]*\s*[-–]\s*\$\s?\d[\d,]*", html)
-    print(f"Extracted salary: {m.group(0) if m else 'None'}")
-    return m.group(0) if m else None
+    if m:
+        print(f"Extracted salary: {m.group(0)}")
+        return m.group(0)
+
+    # Fallback to the shared parser which also handles single-value formats
+    try:
+        parsed = parse_salary_from_text(html)
+        if parsed:
+            print(f"Extracted salary (parsed): {parsed.raw}")
+            return parsed.raw
+    except Exception:
+        pass
+
+    print("Extracted salary: None")
+    return None
 
 
 def _extract_title_fallback(html: str) -> str:

@@ -79,8 +79,8 @@ def health():
 
 
 @app.post("/collect/run")
-async def collect_now():
-    result = await run_collection_cycle()
+async def collect_now(company_name: Optional[str] = Query(default=None)):
+    result = await run_collection_cycle(company_name=company_name)
     return result or {"ok": True}
 
 
@@ -91,6 +91,7 @@ def jobs(
     recommended: Optional[bool] = Query(default=None),
     saved: Optional[bool] = Query(default=None),
     applied: Optional[bool] = Query(default=None),
+    company: Optional[str] = None,
     limit: int = 50,
 ):
     return list_jobs(
@@ -99,6 +100,7 @@ def jobs(
         recommended=recommended,
         saved=saved,
         applied=applied,
+        company=company.capitalize() if company else None,
         limit=limit,
     )
 

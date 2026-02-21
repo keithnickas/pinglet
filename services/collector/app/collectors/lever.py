@@ -1,9 +1,9 @@
 from __future__ import annotations
 import requests
 from typing import List
-from ..models import Job
+from ..domain.models_core import RawJob
 
-def fetch(company_slug: str, company_name: str) -> List[Job]:
+def fetch(company_slug: str, company_name: str) -> List[RawJob]:
     """
     Lever public postings endpoint:
     https://api.lever.co/v0/postings/{company}?mode=json
@@ -13,15 +13,22 @@ def fetch(company_slug: str, company_name: str) -> List[Job]:
     r.raise_for_status()
     data = r.json()
 
-    out: List[Job] = []
+    out: List[RawJob] = []
     for j in data:
-        out.append(Job(
-            source="lever",
-            company=company_name,
-            title=j.get("text") or "",
-            url=j.get("hostedUrl") or "",
-            location=j.get("categories", {}).get("location", "Unknown"),
-            posted_at=str(j.get("createdAt")) if j.get("createdAt") else None,
-            description=j.get("descriptionPlain") or j.get("description") or "",
-        ))
+        # Lever stable id usually exists as "id"
+        job_id = j.get("id") or ""
+        hosted_url = j.get("hostedUrl") or ""
+
+        out.append(
+            RawJob(
+                source="lever",
+                company=company_name,
+                source_job_id=str(job_id),
+                url=hosted_url,
+                location_text=(j.get("categories") or {}).get("location"),
+                # keep as string for now; you can convert ms->ISO in the normalizer
+                posted_at=str(j.get("createdAt")) if j.get("createdAt") else None,
+                payload=j,  # store full raw posting
+            )
+        )
     return out

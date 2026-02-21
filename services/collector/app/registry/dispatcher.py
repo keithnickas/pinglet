@@ -1,17 +1,17 @@
 from typing import List
 
-from app.models import Job
+from app.models import JobSummary
 from app.registry.loader import Company
 from app.collectors import greenhouse, lever, abbott_search, ashby
 
 
-def _fetch_greenhouse(c: Company) -> List[Job]:
+def _fetch_greenhouse(c: Company) -> List[JobSummary]:
     return greenhouse.fetch(board_token=c.ats_slug, company_name=c.name)
 
-def _fetch_lever(c: Company) -> List[Job]:
+def _fetch_lever(c: Company) -> List[JobSummary]:
     return lever.fetch(company_slug=c.ats_slug, company_name=c.name)
 
-def _fetch_phenom_ssr(c: Company) -> List[Job]:
+def _fetch_phenom_ssr(c: Company) -> List[JobSummary]:
     # keywords/limit can come from config later; keep defaults for now
     return abbott_search.fetch(
         company_name=c.name,
@@ -20,7 +20,7 @@ def _fetch_phenom_ssr(c: Company) -> List[Job]:
         limit=200,
     )
     
-def _fetch_ashby(c: Company) -> List[Job]:
+def _fetch_ashby(c: Company) -> List[JobSummary]:
     return ashby.fetch(board_token=c.ats_slug, company_name=c.name) 
 
 # ATS types you currently support
@@ -55,7 +55,7 @@ def is_crawlable(c: Company) -> bool:
     return True
 
 
-def collect_for_company(c: Company) -> List[Job]:
+def collect_for_company(c: Company) -> List[JobSummary]:
     """
     Dispatch to correct collector based on ats_type.
     Assumes is_crawlable() already checked.

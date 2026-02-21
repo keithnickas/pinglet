@@ -6,7 +6,7 @@ from openai import AsyncOpenAI
 
 from .main import OPENAI_MODEL, PROMPT_VERSION
 from .config import Profile
-from .models import Job, ScoredJob
+from .models import JobSummary, ScoredJob
 
 
 # Create the client once; re-used across calls.
@@ -40,7 +40,7 @@ JSON_SCHEMA = {
 }
 
 
-async def score_with_openai(job: Job, profile: Profile) -> ScoredJob:
+async def score_with_openai(job: JobSummary, profile: Profile) -> ScoredJob:
     """
     AI scoring using OpenAI Responses + strict JSON schema.
 

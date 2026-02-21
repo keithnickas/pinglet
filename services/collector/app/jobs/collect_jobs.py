@@ -1,33 +1,48 @@
 import asyncio
 import random
 import time as time_module
-from typing import List
+import json
+from typing import List, Optional
 
 from app.db import (
     get_urls_missing_description,
-    insert_jobs,
-    load_jobs,
+    insert_raw_jobs,
     update_job_description,
+    update_job_salary,
+    get_retry_stats,
 )
 from app.registry.loader import load_registry, Company
 from app.registry.dispatcher import collect_for_company, is_crawlable
 from app.collectors.details import fetch_description_from_url
+from app.hydrate import hydrate_jobs
 
 
 def select_companies(companies: List[Company], limit: int) -> List[Company]:
     if not companies:
         return []
     weights = [max(0.01, c.priority_weight) for c in companies]
-    return random.choices(companies, weights=weights, k=min(limit, len(companies)))
+    k = min(limit, len(companies))
+    return random.choices(companies, weights=weights, k=k)
 
 
 async def run_collection_cycle(
     registry_csv: str = "data/company_registry.enriched.csv",
     limit_companies: int = 50,
+    company_name: Optional[str] = None,
 ) -> dict:
+    from ..domain.profile_loader import load_candidate_profile
+
+    candidate_profile = load_candidate_profile()
+
     companies = load_registry(registry_csv)
     crawlable = [c for c in companies if is_crawlable(c)]
-    selected = select_companies(crawlable, limit_companies)
+
+    if company_name:
+        name_l = company_name.strip().lower()
+        filtered = [c for c in crawlable if c.name.strip().lower() == name_l]
+        selected = filtered  # run exactly this company (no sampling)
+    else:
+        selected = select_companies(crawlable, limit_companies)
 
     lock = asyncio.Lock()
     stats = {
@@ -48,20 +63,12 @@ async def run_collection_cycle(
                 stats["jobs_collected"] += len(jobs)
 
             if jobs:
-                # Use one timestamp for the whole run (stable + debuggable)
-                await asyncio.to_thread(insert_jobs, jobs, stats["created_at_unix"])
-
-                missing = get_urls_missing_description(limit=100)
-                for url in missing:
-                    try:
-                        desc = fetch_description_from_url(url)
-                        if desc and len(desc) >= 200:
-                            update_job_description(url, desc)
-                    except Exception as e:
-                        print(f"[details] failed {url}: {e}")
-
+                # Insert returns count actually inserted (INSERT OR IGNORE)
+                inserted = await asyncio.to_thread(
+                    insert_raw_jobs, jobs, stats["created_at_unix"]
+                )
                 async with lock:
-                    stats["jobs_inserted"] += len(jobs)
+                    stats["jobs_inserted"] += inserted
 
         except Exception as e:
             async with lock:
@@ -70,5 +77,38 @@ async def run_collection_cycle(
                 f"[collect] failed for {company.name} ({company.ats_type}:{company.ats_slug}): {e}"
             )
 
-    await asyncio.gather(*(collect_one(c) for c in selected))
+    # 1) Collect + insert sequentially to avoid concurrent DB writers
+    for c in selected:
+        await collect_one(c)
+
+    # 2) Hydrate ONCE after ingestion (normalize + align)
+    await asyncio.to_thread(hydrate_jobs, candidate_profile)
+
+    # 3) Optional legacy description backfill for jobs missing descriptions - this is a temporary measure until we have more robust collection of descriptions in the initial collection step
+    missing = get_urls_missing_description(limit=100)
+    for url in missing:
+        try:
+            desc = fetch_description_from_url(url)
+            if desc and len(desc) >= 200:
+                update_job_description(url, desc)
+                update_job_salary(url, salary_min=None, salary_max=None, currency=None, raw=desc)
+        except Exception as e:
+            print(f"[details] failed {url}: {e}")
+
+    try:
+        retry_stats = get_retry_stats()
+        items = sorted(retry_stats.items(), key=lambda kv: kv[1], reverse=True)[:10]
+        stats["retry_top"] = items
+    except Exception:
+        stats["retry_top"] = []
+
+    # persist full retry stats for diagnostics
+    try:
+        fname = f"/tmp/pinglet_retry_stats_{stats['created_at_unix']}.json"
+        with open(fname, "w") as fh:
+            json.dump(retry_stats, fh)
+        stats["retry_file"] = fname
+    except Exception:
+        stats["retry_file"] = None
+
     return stats

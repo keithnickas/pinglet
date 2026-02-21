@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List, TypedDict, Literal, NotRequired
 
 
-SourceType = Literal["greenhouse", "lever", "abbott"]  # we’ll add ashby next
+SourceType = Literal["greenhouse", "lever", "abbott", "ashby"]
 
 
 class Source(TypedDict):

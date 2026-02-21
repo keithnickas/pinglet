@@ -1,7 +1,8 @@
 from __future__ import annotations
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional
+from typing import Any, Optional
 from enum import StrEnum
+
 
 class Source(StrEnum):
     greenhouse = "greenhouse"
@@ -11,7 +12,7 @@ class Source(StrEnum):
     abbott = "abbott"
 
 
-class Job(BaseModel):
+class JobSummary(BaseModel):
     """
     Normalized job object stored in SQLite and returned to the UI.
     """
@@ -23,10 +24,11 @@ class Job(BaseModel):
     location: str
     posted_at: Optional[str] = None
     description: str
+    badge: Optional[str] = None
 
 
 class ScoredJob(BaseModel):
-    job: Job
+    job: JobSummary
     score: float
     apply: bool
     rationale: str
@@ -36,10 +38,9 @@ class ScoredJob(BaseModel):
 class JobRow(BaseModel):
     id: int
     status: str
-
     is_saved: Optional[bool] = None
     has_applied: Optional[bool] = None
-
+    badge: Optional[str] = None
     source: Source
     company: str
     title: str
@@ -47,13 +48,18 @@ class JobRow(BaseModel):
     location: str
     description: Optional[str] = None
     posted_at: Optional[str] = None
+    normalized: Optional[dict[str, Any]] = None
 
+    # Legacy AI score (deprecated)
     score: Optional[float] = None
 
-    # AI recommendation (not user action)
-    recommended_apply: Optional[bool] = Field(default=None, alias="apply")
+    # Deterministic alignment signal
+    alignment_score: Optional[int] = None
+    alignment_version: Optional[str] = None
+    alignment_result: Optional[dict[str, Any]] = None  # JSON payload (contains subscores + reasons)
 
-    salary_note: Optional[str] = None
+    # Secondary / transitional (avoid writing long-term)
+    recommended_apply: Optional[bool] = Field(default=None, alias="apply")
     rationale: Optional[str] = None
     scoring_mode: Optional[str] = None
     model: Optional[str] = None
@@ -63,7 +69,7 @@ class JobRow(BaseModel):
     salary_max: Optional[float] = None
     salary_currency: Optional[str] = None
     salary_period: Optional[str] = None
-    
+
     @field_validator("is_saved", "has_applied", "recommended_apply", mode="before")
     @classmethod
     def _coerce_int_bool(cls, v):
@@ -73,6 +79,15 @@ class JobRow(BaseModel):
             return v
         if isinstance(v, int):
             return bool(v)
+        return v
+
+    @field_validator("alignment_score", mode="before")
+    @classmethod
+    def _coerce_alignment_score(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, str) and v.isdigit():
+            return int(v)
         return v
 
     class Config:

@@ -1,0 +1,9 @@
+{
+  "target_role_families": ["frontend", "fullstack", "platform"],
+  "target_seniority": ["senior", "staff", "principal", "lead", "manager"],
+  "must_have_skills": ["react", "typescript", "javascript", "css", "html"],
+  "nice_to_have_skills": ["node", "graphql", "aws", "vue", "angular", "python"],
+  "preferred_stack": ["react", "typescript", "node", "vue"],
+  "avoid_keywords": ["php", "wordpress"],
+  "location_preferences": ["remote", "hybrid"]
+}

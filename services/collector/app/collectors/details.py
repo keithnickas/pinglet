@@ -140,7 +140,7 @@ def fetch_description_from_url(url: str) -> str:
             # GH returns 'content' HTML; sometimes also 'description' etc.
             html = data.get("content") or ""
             if html.strip():
-                return _html_to_text(html)
+                return html
 
         # fallback: scrape page
         html = _get(url).text

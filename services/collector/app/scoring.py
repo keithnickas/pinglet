@@ -1,12 +1,12 @@
 from __future__ import annotations
-from .models import Job, ScoredJob
+from .models import JobSummary, ScoredJob
 from .config import Profile
 
 def _has(text: str, *keywords: str) -> bool:
     t = text.lower()
     return any(k.lower() in t for k in keywords)
 
-def score_locally(job: Job, profile: Profile) -> ScoredJob:
+def score_locally(job: JobSummary, profile: Profile) -> ScoredJob:
     """
     Transparent, simple scoring (no AI yet).
     You’ll understand and tweak it easily.
