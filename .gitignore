@@ -1,0 +1,7 @@
+.DS_Store
+node_modules
+services/collector/**/__pycache__
+services/collector/.venv
+.next
+dist
+.env

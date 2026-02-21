@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "type": "greenhouse",
+      "token": "affinitiv",
+      "company": "Affinitiv"
+    },
+    {
+      "type": "lever",
+      "token": "grantstreet",
+      "company": "Grant Street Group"
+    },
+    {
+      "type": "web",
+      "company": "Abbott",
+      "startUrl": "https://www.jobs.abbott/us/en/search-results",
+      "searchText": "front end, software engineer, developer, javascript, typescript, react, ui, ux front-end, frontend",
+      "limit": 200,
+      "enrich": 30
+    }
+  ]
+}

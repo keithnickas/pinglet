@@ -1,0 +1,7 @@
+name,ats_type,ats_slug,careers_url,search_keywords,search_limit,priority_weight
+Stripe,greenhouse,stripe,,react\nfrontend\nsoftware engineer,150,1.2
+Notion,ashby,notion,,react\nfrontend\nsoftware engineer,100,1.1
+twilio,lever,twilio,,react\nfrontend\nsoftware engineer,100,1.1
+Abbott,phenom_ssr,,https://www.jobs.abbott/us/en/search-results,react\nfrontend\nsoftware engineer,200,1.3
+City of Los Angeles,custom,,https://personnel.lacity.gov/jobs,,100,1.5
+
